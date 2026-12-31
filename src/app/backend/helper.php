@@ -3,46 +3,128 @@
     header('Access-Control-Allow-Methods: POST, GET, OPTIONS');
     header('Access-Control-Allow-Headers: Content-Type');
 
-    $port = getenv('ws_port');
-    
+    require_once __DIR__ . '/queue.php';
+    require_once __DIR__ . '/time.php';
+
     if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
         exit(0);
     }
     
     if (isset($_POST["action"])){
-        switch ($_POST["action"]) {
-            case "create_new_page":
-                create_new_page();
-                break;
-            
-            case "delete_page":
-                delete_page();
-                break;
-            
-            case "get_song":
-                get_song();
-                break;
-            
-            case "get_default_song":
-                get_default_song();
-                break;
+        $action = $_POST["action"];
+ // Guests (QR code token) may only search and edit the queue.
+ $guest_actions = ['search_songs', 'spo2ytb', 'get_song', 'get_queue', 'remove_song', 'reorder', 'control', 'play_now', 'advance', 'load_playlist', 'replace_song', 'default_move', 'default_replace'];
+        require_access(!in_array($action, $guest_actions, true));
+
+        switch ($action) {
+     case "time":
+  server_time();
+  break;
+
+     case "live":
+         live();
+  break;
+
+     case "create_new_page":
+  create_new_page();
+  break;
+
+     case "delete_page":
+  delete_page();
+         break;
+
+     case "get_song":
+         get_song();
+  break;
+
+     case "get_default_song":
+         get_default_song();
+         break;
 
             case "add_default_song":
-                add_default_song();
-                break;
+  add_default_song();
+         break;
 
-            case "get_available_tracks":
-                get_available_tracks();
-                break;
-            
-            case "search_songs":
-                search_songs();
-                break;
-            
-            case "spo2ytb":
-                spo2ytb();
-                break;
+     case "get_available_tracks":
+         get_available_tracks();
+  break;
+
+     case "search_songs":
+  search_songs();
+         break;
+
+     case "spo2ytb":
+  spo2ytb();
+  break;
+
+     case "host_session":
+         host_session();
+         break;
+
+     case "get_queue":
+  send_state(with_state());
+  break;
+
+     case "remove_song":
+         remove_from_queue();
+  break;
+
+     case "play_now":
+         play_now();
+         break;
+
+     case "advance":
+         advance();
+         break;
+
+     case "load_playlist":
+         load_playlist();
+         break;
+
+     case "resolve_song":
+         resolve_song();
+  break;
+
+     case "default_track":
+  default_track();
+  break;
+
+     case "report_player":
+     report_player();
+     break;
+
+        case "replace_song":
+            replace_song();
+     break;
+
+ case "default_move":
+     default_move();
+     break;
+
+        case "default_replace":
+     default_replace();
+            break;
+
+        case "reorder":
+            reorder_queue();
+     break;
+
+        case "control":
+     control_player();
+     break;
         }
+    }
+
+    function live() {
+        $channels = array_slice(explode(',', (string)($_POST['channels'] ?? '')), 0, 60);
+        $channels = preg_grep('/^\w{1,40}$/', $channels);
+        $output = [];
+        if ($channels) {
+     exec('python3 live.py ' . implode(' ', array_map('escapeshellarg', $channels)), $output);
+ }
+        $found = json_decode($output[0] ?? '', true);
+        header('Content-Type: application/json');
+        echo json_encode(['lives' => $found['lives'] ?? []]);
     }
 
     function create_new_page(){
@@ -58,41 +140,6 @@
         unlink("../html/$page_name.html");
     }
 
-    function ensure_song_ws_server_running() {
-        $socket = @fsockopen('127.0.0.1', $port, $errno, $errstr, 0.2);
-        if ($socket !== false) {
-            fclose($socket);
-            return;
-        }
-
-        // Start once in background when first event needs to be emitted.
-        exec('nohup python3 ws_song_events.py > /tmp/ws_song_events.log 2>&1 &');
-        usleep(200000);
-    }
-
-    function publish_song_requested_event($song_data) {
-        if (!is_array($song_data)) {
-            return;
-        }
-
-        ensure_song_ws_server_running();
-
-        $payload = [
-            'type' => 'song_requested',
-            'data' => [
-                'title' => $song_data['title'] ?? '',
-                'url' => $song_data['url'] ?? '',
-                'thumbnail' => $song_data['thumbnail'] ?? '',
-                'original_file' => $song_data['original_file'] ?? '',
-                'final_file' => $song_data['final_file'] ?? '',
-                'already_downloaded' => $song_data['already_downloaded'] ?? false,
-                'requested_at' => gmdate('c'),
-            ]
-        ];
-
-        exec('python3 ws_publish.py ' . escapeshellarg(json_encode($payload)) . ' > /dev/null 2>&1 &');
-    }
-
     function get_song(){
         $output=null;
         $retval=null;
@@ -101,7 +148,7 @@
         if (!empty($output) && isset($output[0])) {
             $song_data = json_decode($output[0], true);
             if (is_array($song_data) && (($song_data['status'] ?? '') === 'success')) {
-                publish_song_requested_event($song_data);
+                add_to_queue($song_data);
             }
         }
 
@@ -148,12 +195,29 @@
         $GLOBALS['conn']->query($request);
     }
 
+    function search_in($script, $source) {
+        $output = [];
+        exec('python3 ' . $script . ' ' . escapeshellarg($_POST["query"]), $output);
+ $found = json_decode($output[0] ?? '', true);
+ if (!is_array($found)) {
+     return [];
+        }
+        return array_map(function ($song) use ($source) {
+            $song['source'] = $source;
+     return $song;
+        }, $found);
+    }
+
+    // Alternates both sources; one failing does not hide the other.
     function search_songs() {
-        $output=null;
-        $retval=null;
-        exec('python3 spotify.py ' . escapeshellarg($_POST["query"]), $output, $retval);
-        $output_json = json_encode($output);
-        echo $output_json;
+        $spotify = search_in('spotify.py', 'Spotify');
+        $youtube = search_in('ytmusic.py', 'YouTube Music');
+        $merged = [];
+        for ($i = 0; $i < max(count($spotify), count($youtube)); $i++) {
+            if (isset($spotify[$i])) $merged[] = $spotify[$i];
+     if (isset($youtube[$i])) $merged[] = $youtube[$i];
+        }
+ echo json_encode([json_encode($merged)]);
     }
 
     function normalize_spotify_input($spotify_input) {

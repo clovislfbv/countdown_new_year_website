@@ -1,35 +1,63 @@
-/* Global app theme */
+@import url('https://fonts.googleapis.com/css2?family=Poppins:wght@600;700&display=swap');
+
+/* Global theme: same design tokens as Movie browser (dark only) */
 :root {
   color-scheme: dark;
+  --font-sans: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-title: 'Poppins', var(--font-sans);
+  --bg: #292727;
+  --surface: #222;
+  --surface-2: #333;
+  --border: #444;
+  --text: #f3f4f6;
+  --text-muted: #9ca3af;
+  --accent: #38bdf8;
+  --gradient-title: linear-gradient(90deg, #00c6ff 0%, #0072ff 100%);
+  --gradient-action: linear-gradient(90deg, #0077c2 0%, #0055d4 100%);
+  --radius-sm: 6px;
+  --radius-md: 12px;
+  --radius-lg: 18px;
+  --radius-pill: 999px;
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.35);
+  --shadow-md: 0 8px 20px rgba(0, 0, 0, 0.4);
+  --shadow-action: 0 4px 14px rgba(0, 114, 255, 0.35);
 }
 
 * {
   box-sizing: border-box;
 }
 
-html, body {
-  margin: 0;
-  padding: 0;
-  min-height: 100%;
-}
-
 body {
-  font-family: "Trebuchet MS", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
-  color: #f5f7ff;
-  background:
-    radial-gradient(circle at top left, rgba(118, 75, 162, 0.45), transparent 35%),
-    radial-gradient(circle at top right, rgba(102, 126, 234, 0.35), transparent 30%),
-    linear-gradient(135deg, #0b1020 0%, #11162b 50%, #0c1327 100%);
+  margin: 0;
   min-height: 100vh;
-  overflow-x: hidden;
+  font-family: var(--font-sans);
+  line-height: 1.5;
+  color: var(--text);
+  background: var(--bg);
+  -webkit-font-smoothing: antialiased;
 }
 
-a {
-  color: inherit;
-  text-decoration: none;
+h1,
+h2,
+h3 {
+  font-family: var(--font-title);
 }
 
 button,
 input {
   font: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
 }

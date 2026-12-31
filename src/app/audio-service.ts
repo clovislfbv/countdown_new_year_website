@@ -1,165 +1,99 @@
 import { Injectable } from '@angular/core';
-import { ApiCallService } from './api-call.service';
+import { BehaviorSubject, Subject } from 'rxjs';
 import { apiUrl } from '../environments/environment';
-import { SongSelectionService } from './song-selection.service';
-import { BehaviorSubject } from 'rxjs';
 
 @Injectable({
   providedIn: 'root'
 })
 export class AudioService {
-  song_path: string = '';
-  audio: HTMLAudioElement | null = null;
+  private audio = new Audio();
   private currentTimeSubject = new BehaviorSubject<number>(0);
   private durationSubject = new BehaviorSubject<number>(0);
   private isPlayingSubject = new BehaviorSubject<boolean>(false);
+  private endedSubject = new Subject<void>();
 
   public currentTime$ = this.currentTimeSubject.asObservable();
   public duration$ = this.durationSubject.asObservable();
   public isPlaying$ = this.isPlayingSubject.asObservable();
+  public ended$ = this.endedSubject.asObservable();
+  private backSubject = new Subject<void>();
+  public back$ = this.backSubject.asObservable();
 
-  constructor(private apiCall: ApiCallService, private songSelection: SongSelectionService) {
-    this.songSelection.selectedSong$.subscribe((song) => {
-      if (!song?.filePath) {
-        return;
-      }
+  constructor() {
+    this.audio.ontimeupdate = () => this.currentTimeSubject.next(this.audio.currentTime || 0);
+    this.audio.onloadedmetadata = () =>
+      this.durationSubject.next(isFinite(this.audio.duration) ? this.audio.duration : 0);
+    this.audio.onplay = () => this.isPlayingSubject.next(true);
+    this.audio.onpause = () => this.isPlayingSubject.next(false);
+    this.audio.onended = () => this.endedSubject.next();
+  }
 
-      this.song_path = `${apiUrl}/${song.filePath}`;
+  load(file: string) {
+    this.audio.src = `${apiUrl}/${encodeURI(file)}`;
+    this.currentTimeSubject.next(0);
+    this.durationSubject.next(0);
+    this.play();
+  }
 
-      if (this.audio && !this.audio.paused) {
-        this.audio.src = this.song_path;
-        this.audio.load();
-        this.bindAudioEvents(this.audio);
-        this.audio.play().catch((error) => {
-          console.error('Error auto-switching audio:', error);
-        });
-      } else if (this.audio) {
-        this.audio.src = this.song_path;
-        this.audio.load();
-        this.bindAudioEvents(this.audio);
+  play() {
+    if (!this.audio.src) {
+      return;
+    }
+    this.audio.play()?.catch((error) => {
+      // Autoplay may be refused until a click: the play button then starts the music.
+      console.warn('Playback did not start:', error);
+      if (error.name === 'NotAllowedError') {
+ // The browser wants a click on this page first: the next one, anywhere, starts the music.
+ document.addEventListener('click', () => this.play(), { once: true });
       }
     });
   }
 
-  private bindAudioEvents(audio: HTMLAudioElement) {
-    audio.ontimeupdate = () => {
-      this.currentTimeSubject.next(audio.currentTime || 0);
-    };
-
-    audio.onloadedmetadata = () => {
-      this.durationSubject.next(isFinite(audio.duration) ? audio.duration : 0);
-    };
-
-    audio.onplay = () => {
-      this.isPlayingSubject.next(true);
-    };
-
-    audio.onpause = () => {
-      this.isPlayingSubject.next(false);
-    };
-
-    audio.onended = () => {
-      this.isPlayingSubject.next(false);
-      this.currentTimeSubject.next(0);
-    };
+  stop() {
+    this.audio.pause();
   }
 
-  private createAudio(source: string) {
-    this.audio = new Audio();
-    this.audio.src = source;
-    this.bindAudioEvents(this.audio);
-    this.audio.load();
-    return this.audio;
-  }
-
-  play() {
-    if (!this.song_path || !this.audio) {
-      this.apiCall.getDefaultSong().subscribe({
-        next: (response) => {
-          console.log('Response:', response);
-          if (response && response.length > 0) {
-            const songData = JSON.parse(response[0]);
-            // Use the correct path for HTTP access to downloads folder
-            this.song_path = apiUrl + "/" + songData.original_file;
-            console.log('Song path:', this.song_path);
-            
-            // Create and configure audio AFTER getting the path
-            this.createAudio(this.song_path);
-            
-            // Try to load and play
-            this.audio?.load();
-            
-            // Wait for the audio to be ready before playing
-            this.audio?.addEventListener('canplay', () => {
-              console.log('Audio ready, starting playback');
-              this.audio!.play().catch(error => {
-                console.error('Error playing audio after canplay:', error);
-              });
-            }, { once: true });
-          }
-        },
-        error: (error) => {
-          console.error('Error:', error);
-        }
-      });
+  togglePlay() {
+    if (this.audio.paused) {
+      this.play();
     } else {
-      // If song_path already exists, just play
-      console.log('Playing existing audio:', this.song_path);
-      this.audio.play().catch(error => {
-        console.error('Error playing existing audio:', error);
-        console.error('Audio src:', this.audio?.src);
-        console.error('Audio readyState:', this.audio?.readyState);
-        console.error('Audio networkState:', this.audio?.networkState);
-      });
-    }
-  }
-
-  pause() {
-    if (this.audio) {
       this.audio.pause();
     }
   }
 
-  togglePlay() {
-    if (!this.audio || this.audio.paused) {
-      this.play();
+  seekBy(seconds: number) {
+    if (!isFinite(this.audio.duration)) {
       return;
     }
+    this.audio.currentTime = Math.max(0, Math.min(this.audio.duration, this.audio.currentTime + seconds));
+  }
 
-    this.pause();
+  changeVolume(delta: number) {
+    this.audio.muted = false;
+    this.audio.volume = Math.max(0, Math.min(1, this.audio.volume + delta));
+  }
+
+  toggleMute() {
+    this.audio.muted = !this.audio.muted;
   }
 
   previousTrack() {
-    if (!this.audio) {
-      return;
-    }
-
     this.audio.currentTime = 0;
-    this.currentTimeSubject.next(0);
-    if (this.audio.paused) {
-      this.audio.play().catch((error) => {
-        console.error('Error restarting previous track:', error);
-      });
-    }
+    this.play();
+  }
+
+  goBack() {
+    this.backSubject.next();
   }
 
   skipCurrent() {
-    if (!this.audio) {
-      return;
-    }
-
-    this.audio.pause();
-    this.audio.currentTime = this.audio.duration || 0;
-    this.currentTimeSubject.next(this.audio.currentTime || 0);
+    this.endedSubject.next();
   }
 
   seekTo(percent: number) {
-    if (!this.audio || !isFinite(this.audio.duration) || this.audio.duration <= 0) {
+    if (!isFinite(this.audio.duration) || this.audio.duration <= 0) {
       return;
     }
-
-    const clampedPercent = Math.max(0, Math.min(100, percent));
-    this.audio.currentTime = (this.audio.duration * clampedPercent) / 100;
-    this.currentTimeSubject.next(this.audio.currentTime);
+    this.audio.currentTime = (this.audio.duration * Math.max(0, Math.min(100, percent))) / 100;
   }
 }

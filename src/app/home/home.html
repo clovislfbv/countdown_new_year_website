@@ -1,21 +1,39 @@
-<main class="home-layout">
-  <section class="countdown-wrap">
+@if (denied) {
+  <main class="host denied">
     <app-countdown></app-countdown>
-  </section>
+    <p>Host screen only. To add music, scan the QR code shown on the host's computer.</p>
+  </main>
+} @else {
+  <main class="host">
+    <section class="stage">
+      <app-countdown></app-countdown>
+      <app-live></app-live>
+      <app-songbar></app-songbar>
+      <p class="shortcuts">Space play/pause · N next · P previous · R restart · ← → 10 s · ↑ ↓ volume · M mute · F full screen</p>
+    </section>
 
-  <section class="qr-card">
-    <div class="qr-copy">
-      <span class="qr-label">Add music</span>
-      <h2>Scan the QR code</h2>
-      <p>It opens the sessions page so guests can add songs from their phone.</p>
-    </div>
+    <aside class="side">
+      <div class="join">
+        <h2>Scan the QR code</h2>
+        <p>Choose the music from your phone</p>
+        @if (qrUrl) {
+   <div class="qr">
+     <qrcode [qrdata]="qrUrl" [width]="220" [margin]="2" [errorCorrectionLevel]="'M'"></qrcode>
+   </div>
+        }
+      </div>
 
-    <div class="qr-code">
-      <qrcode [qrdata]="qrUrl" [width]="160" [errorCorrectionLevel]="'M'"></qrcode>
-    </div>
-  </section>
-
-  <section class="songbar-card">
-    <app-songbar></app-songbar>
-  </section>
-</main>
+      @if (upNext.length) {
+        <div class="next">
+   <h3>Up next @if (queued) { <span>{{ queued }} in queue</span> }</h3>
+          <ol>
+     @for (title of upNext; track $index) {
+<li>{{ title }}</li>
+            }
+          </ol>
+        </div>
+      }
+    </aside>
+  </main>
+  <app-fireworks></app-fireworks>
+}

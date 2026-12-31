@@ -1,103 +1,123 @@
-.home-layout {
+.host {
   min-height: 100vh;
-  padding: 12px 24px 10px;
   display: grid;
-  grid-template-rows: 1fr auto auto;
-  gap: 10px;
-  max-width: 1200px;
-  margin: 0 auto;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: 32px;
+  padding: 32px;
 }
 
-.countdown-wrap {
+.denied {
+  grid-template-columns: 1fr;
+  place-content: center;
+  text-align: center;
+}
+
+.stage {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
+  gap: 16px;
+  min-height: 0;
+}
+
+/* The whole host screen fits in the window: the live takes the remaining room. */
+@media (min-width: 901px) {
+  .host:not(.denied) {
+    height: 100vh;
+    grid-template-rows: minmax(0, 1fr);
+  }
+
+  .side {
+    min-height: 0;
+    overflow-y: auto;
+  }
+}
+
+.shortcuts {
+  margin: -8px 0 0;
+  text-align: center;
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+
+.side {
   display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: clamp(190px, 42vh, 460px);
-  padding: 0;
-}
-
-.qr-card,
-.songbar-card {
-  border-radius: 24px;
-  padding: 14px 18px;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  background: rgba(255, 255, 255, 0.05);
-  backdrop-filter: blur(14px);
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.22);
-}
-
-.qr-card {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
+  flex-direction: column;
   gap: 20px;
-  max-width: 760px;
-  justify-self: center;
-  width: 100%;
 }
 
-.qr-copy {
-  display: grid;
-  gap: 8px;
-  min-width: 0;
+.join,
+.next {
+  padding: 22px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
 }
 
-.qr-label {
-  text-transform: uppercase;
-  letter-spacing: 0.18em;
-  font-size: 0.72rem;
-  color: rgba(255, 255, 255, 0.62);
+.join {
+  text-align: center;
 }
 
-.qr-copy h2 {
+h2,
+h3 {
   margin: 0;
-  font-size: 1.2rem;
-  letter-spacing: -0.03em;
+  color: var(--accent);
 }
 
-.qr-copy p {
-  margin: 0;
-  max-width: 42ch;
-  color: rgba(245, 247, 255, 0.72);
-  line-height: 1.55;
+.join p {
+  margin: 6px 0 16px;
+  color: var(--text-muted);
 }
 
-.qr-code {
-  flex: 0 0 auto;
-  padding: 12px;
+.qr {
+  display: inline-block;
+  padding: 6px;
   border-radius: 18px;
-  background: rgba(255, 255, 255, 0.07);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: #fff;
+  line-height: 0;
 }
 
-.songbar-card {
-  max-width: 920px;
-  justify-self: center;
-  width: 100%;
+h3 span {
+  float: right;
+  font-size: 0.85rem;
+  font-weight: 400;
+  color: var(--text-muted);
 }
 
-@media (max-width: 760px) {
-  .home-layout {
-    padding: 8px 12px 6px;
-    gap: 10px;
-  }
+ol {
+  margin: 12px 0 0;
+  padding-left: 20px;
+}
 
-  .countdown-wrap {
-    min-height: 30vh;
-  }
+li {
+  padding: 5px 0;
+  overflow-wrap: anywhere;
+}
 
-  .qr-card {
-    flex-direction: column;
-    align-items: flex-start;
-  }
+li::marker {
+  color: var(--accent);
+}
 
-  .qr-code {
-    align-self: center;
-  }
-
-  .qr-card,
-  .songbar-card {
-    border-radius: 20px;
+@media (max-width: 900px) {
+  .host {
+    grid-template-columns: 1fr;
     padding: 16px;
   }
+}
+
+.join,
+.next {
+  box-shadow: var(--shadow-md);
+}
+
+h2,
+h3 {
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+h2 {
+  background: var(--gradient-title);
+  background-clip: text;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
 }

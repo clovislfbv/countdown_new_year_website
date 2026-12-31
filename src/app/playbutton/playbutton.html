@@ -1,3 +1,5 @@
-<div class="button">
-  <button type="button" class="play-pause-button" [class.playing]="isPlaying" (click)="togglePlay()" aria-label="Play or pause"></button>
-</div>
+<button type="button" (click)="togglePlay()" [attr.aria-label]="isPlaying ? 'Pause' : 'Play'">
+  <svg viewBox="0 0 24 24">
+    <path [attr.d]="isPlaying ? 'M7 5h4v14H7zM13 5h4v14h-4z' : 'M8 5l11 7-11 7z'" />
+  </svg>
+</button>

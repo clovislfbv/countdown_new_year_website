@@ -1,30 +1,116 @@
-<div class="components">
-    <div class="search-container">
-        <input id="search_songs" type="text" (input)="onSearch($event)" placeholder="Search for songs or paste a YouTube/Spotify link..." />
-        
-        <!-- Loading indicator -->
-        <div *ngIf="isSearching" class="loading">
-            <div class="spinner"></div>
-            <span>Searching...</span>
-        </div>
-        
-        <!-- Search results -->
-        <div *ngIf="!isSearching && searchResults.length > 0" class="results-container">
-            <div *ngFor="let song of searchResults" class="song-item" (click)="selectSong(song)">
-                <div class="song-info">
-                    <div class="song-title">{{ song.title || song.name || 'Unknown Title' }}</div>
-                    <div class="song-artist">{{ song.artist || song.channel || 'Unknown Artist' }}</div>
-                    <div class="song-duration" *ngIf="song.duration">{{ song.duration }}</div>
-                </div>
-                <div class="song-thumbnail" *ngIf="song.album_image || song.thumbnail">
-                    <img [src]="song.album_image || song.thumbnail" alt="Album cover" />
-                </div>
-            </div>
-        </div>
-        
-        <!-- No results message -->
-        <div *ngIf="!isSearching && searchResults.length === 0 && searchResults !== null" class="no-results">
-            <p>No songs found. Try a different search term.</p>
-        </div>
-    </div>
-</div>
+<main class="phone">
+  @if (!allowed) {
+    <p class="notice">Scan the QR code on the host screen to join.</p>
+  } @else {
+    <header class="search">
+      <input #box type="search" (input)="onSearch(box.value)" aria-label="Search"
+ placeholder="Song, or a song / playlist link" />
+    </header>
+
+    @if (replacing) {
+      <div class="card playlist-confirm">
+        <p>Search above for the song that will replace “{{ replacing.title }}”.</p>
+        <button type="button" (click)="replacing = null">Cancel</button>
+      </div>
+    }
+    @if (status) {
+      <p class="notice" role="status">{{ status }}</p>
+    }
+    @if (playlistLink) {
+      <div class="card playlist-confirm">
+        <p>Playlist link detected. It will replace everything in the queue.</p>
+ <button type="button" class="primary" (click)="replaceQueue(); box.value = ''">Replace queue</button>
+      </div>
+    }
+    @if (isSearching) {
+      <p class="notice">Searching...</p>
+    } @else if (searched && !searchResults.length) {
+      <p class="notice">No songs found.</p>
+    }
+
+    @if (searchResults.length) {
+      <ul class="card">
+ @for (song of searchResults; track $index) {
+   <li>
+     <button type="button" class="result" (click)="selectSong(song); box.value = ''">
+       @if (song.album_image || song.thumbnail) {
+         <img [src]="song.album_image || song.thumbnail" alt="" />
+       }
+       <span class="title">{{ song.title || song.name }}<small>{{ song.artist }}@if (song.source) { · {{ song.source }} }</small></span>
+       <span class="add">+</span>
+     </button>
+   </li>
+        }
+      </ul>
+    }
+
+    <section class="card now">
+      @if (current ? current.thumbnail : defaultPlaying?.thumbnail) {
+        <img [src]="current ? current.thumbnail : defaultPlaying?.thumbnail" alt="" />
+      }
+      <div class="title">
+        <span class="eyebrow">Now playing</span>
+        @if (current) {
+   @if (current.playlist) {
+     <span class="playlist">{{ current.playlist }}</span>
+   }
+          <strong>{{ current.title }}</strong>
+        } @else {
+   <span class="playlist">{{ defaultPlaying?.playlist || 'Default playlist' }}</span>
+   <strong>{{ defaultPlaying?.title || 'Starting...' }}</strong>
+        }
+      </div>
+      <div class="controls">
+        <button type="button" (click)="control('previous')" aria-label="Previous song">
+   <svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM19 5v14L9 12z" /></svg>
+ </button>
+        <button type="button" class="primary" (click)="togglePlay()" [attr.aria-label]="isPlaying ? 'Pause' : 'Play'">
+   <svg viewBox="0 0 24 24"><path [attr.d]="isPlaying ? 'M7 5h4v14H7zM13 5h4v14h-4z' : 'M8 5l11 7-11 7z'" /></svg>
+        </button>
+ <button type="button" (click)="control('skip')" aria-label="Skip song">
+   <svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM5 5l10 7-10 7z" /></svg>
+ </button>
+      </div>
+    </section>
+
+    <h2>Up next</h2>
+    @if (queue.length) {
+      <ul class="card" cdkDropList (cdkDropListDropped)="drop($event)">
+        @for (song of queue; track song.id) {
+          <li cdkDrag cdkDragLockAxis="y" (cdkDragStarted)="dragging = true" (cdkDragEnded)="dragging = false">
+     <span class="handle" cdkDragHandle aria-label="Drag to reorder">☰</span>
+            <span class="title">{{ song.title }}</span>
+     <button type="button" (click)="replacing = { id: song.id, title: song.title }; status = ''; box.value = ''; box.focus()" aria-label="Replace">⇄</button>
+     <button type="button" (click)="playNow(song)" aria-label="Play now">▶</button>
+     <button type="button" (click)="remove(song)" aria-label="Remove">✕</button>
+          </li>
+        }
+      </ul>
+    } @else if (!upcoming.length) {
+      <p class="notice">Nothing queued.</p>
+    }
+
+    @if (upcoming.length) {
+      <h2>Then, from {{ defaultPlaying?.playlist || 'the default playlist' }}</h2>
+      <ul class="card" cdkDropList (cdkDropListDropped)="dropUpcoming($event)">
+        @for (song of upcoming; track song.source + $index) {
+          <li cdkDrag cdkDragLockAxis="y" (cdkDragStarted)="dragging = true" (cdkDragEnded)="dragging = false">
+     <span class="handle" cdkDragHandle aria-label="Drag to reorder">☰</span>
+            <span class="title">{{ song.title }}</span>
+     <button type="button" (click)="moveUpcoming($index, 0)" [disabled]="$first" aria-label="Play next">⤒</button>
+     <button type="button" (click)="replacing = { source: song.source, title: song.title }; status = ''; box.value = ''; box.focus()" aria-label="Replace">⇄</button>
+   </li>
+        }
+      </ul>
+    }
+
+    @if (history.length) {
+      <h2>Already played</h2>
+      <ul class="card muted">
+        @for (song of history; track song.id) {
+   <li><span class="title">{{ song.title }}</span></li>
+        }
+      </ul>
+    }
+  }
+</main>

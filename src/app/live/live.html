@@ -1,0 +1,11 @@
+@if (url && current) {
+  <iframe
+    title="Direct YouTube"
+    allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+    referrerpolicy="strict-origin-when-cross-origin"
+    [src]="url"
+  ></iframe>
+  <p class="label">{{ current.country }} · {{ current.name }}</p>
+} @else {
+  <p class="waiting">Recherche d'un direct…</p>
+}

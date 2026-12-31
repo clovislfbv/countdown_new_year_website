@@ -1,4 +1,4 @@
-import { Component, OnInit, OnDestroy } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, OnDestroy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Playbutton } from '../playbutton/playbutton';
 import { SongSelectionService, SelectedSong } from '../song-selection.service';
@@ -9,7 +9,8 @@ import { Subscription } from 'rxjs';
   selector: 'app-songbar',
   imports: [Playbutton, CommonModule],
   templateUrl: './songbar.html',
-  styleUrl: './songbar.css'
+  styleUrl: './songbar.css',
+  changeDetection: ChangeDetectionStrategy.Eager
 })
 export class Songbar implements OnInit, OnDestroy {
   selectedSong: SelectedSong | null = null;
@@ -59,7 +60,7 @@ export class Songbar implements OnInit, OnDestroy {
   }
 
   previousTrack() {
-    this.audioService.previousTrack();
+    this.audioService.goBack();
   }
 
   skipCurrent() {

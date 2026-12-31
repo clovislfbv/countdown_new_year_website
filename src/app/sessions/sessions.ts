@@ -1,339 +1,220 @@
-import { Component, OnDestroy } from '@angular/core';
-import { CommonModule } from '@angular/common';
-import { ApiCallService } from '../api-call.service';
-import { SongSelectionService } from '../song-selection.service';
+import { CdkDrag, CdkDragDrop, CdkDragHandle, CdkDropList, moveItemInArray } from '@angular/cdk/drag-drop';
+import { ChangeDetectionStrategy, Component, OnDestroy, OnInit } from '@angular/core';
+import { EMPTY, Subscription, catchError, map, of, switchMap, timer } from 'rxjs';
+import { ApiCallService, DefaultSong, PartyState, QueuedSong } from '../api-call.service';
+
+const SPOTIFY_PLAYLIST = /^(https:\/\/open\.spotify\.com\/(intl-\w+\/)?playlist\/|spotify:playlist:)\w+/i;
+const YOUTUBE_PLAYLIST = /^https:\/\/(www\.|music\.)?youtube\.com\/playlist\?.*list=[\w-]+/i;
+const SONG_LINK = /^((https?:\/\/)?(www\.|music\.)?(youtube\.com|youtu\.be|open\.spotify\.com)|spotify:)/i;
 
 @Component({
   selector: 'app-sessions',
-  imports: [CommonModule],
+  imports: [CdkDropList, CdkDrag, CdkDragHandle],
   templateUrl: './sessions.html',
-  styleUrl: './sessions.css'
+  styleUrl: './sessions.css',
+  changeDetection: ChangeDetectionStrategy.Eager
 })
-export class Sessions implements OnDestroy {
+export class Sessions implements OnInit, OnDestroy {
+  current: QueuedSong | null = null;
+  defaultPlaying: PartyState['default'] = null;
+  queue: QueuedSong[] = [];
+  history: QueuedSong[] = [];
+  upcoming: DefaultSong[] = [];
+  /** Song waiting for the search result that will take its place. */
+  replacing: { title: string; id?: string; source?: string } | null = null;
+
+  allowed = true;
+  isPlaying = true;
+  status = '';
   searchResults: any[] = [];
-  isSearching: boolean = false;
-  searchTimeout: any;
-  private directLinkRequestId = 0;
+  isSearching = false;
+  searched = false;
+  /** Playlist link typed in the search bar, waiting for confirmation. */
+  playlistLink = '';
+  private searchTimeout: ReturnType<typeof setTimeout> | undefined;
+  private searchId = 0;
+  /** The list must not be redrawn while a finger is dragging a song. */
+  dragging = false;
+  private stateSubscription: Subscription | null = null;
 
-  constructor(private apiCall: ApiCallService, private songSelection: SongSelectionService) {}
+  constructor(private apiCall: ApiCallService) {}
 
-  onSearch(event: Event) {
-    const query = (event.target as HTMLInputElement).value.trim();
-    
-    // Clear previous timeout
-    if (this.searchTimeout) {
-      clearTimeout(this.searchTimeout);
-    }
-    
-    if (query.length < 2) {
-      this.searchResults = [];
-      this.isSearching = false;
-      return;
-    }
-
-    if (this.isDirectLink(query)) {
-      if (this.searchTimeout) {
-        clearTimeout(this.searchTimeout);
-      }
-
-      this.fetchLinkMetadata(query);
-      return;
-    }
-
-    // Debounce search - wait 500ms after user stops typing
-    this.searchTimeout = setTimeout(() => {
-      this.performSearch(query);
-    }, 500);
-  }
-
-  private async fetchLinkMetadata(link: string) {
-    const requestId = ++this.directLinkRequestId;
-    this.isSearching = true;
-    this.searchResults = [];
-
-    try {
-      const suggestion = this.isSpotifyLink(link)
-        ? await this.fetchSpotifyLinkMetadata(link)
-        : await this.fetchYouTubeLinkMetadata(link);
-
-      if (requestId !== this.directLinkRequestId) {
-        return;
-      }
-
-      this.searchResults = [suggestion];
-    } catch (error) {
-      console.error('Error fetching pasted link metadata:', error);
-      if (requestId !== this.directLinkRequestId) {
-        return;
-      }
-
-      this.searchResults = [this.buildFallbackLinkSuggestion(link)];
-    } finally {
-      if (requestId === this.directLinkRequestId) {
-        this.isSearching = false;
-      }
-    }
-  }
-
-  private buildFallbackLinkSuggestion(link: string) {
-    return {
-      title: this.isSpotifyLink(link) ? 'Spotify link pasted' : 'YouTube link pasted',
-      artist: 'Click to continue',
-      thumbnail: '',
-      value: link,
-      kind: this.isSpotifyLink(link) ? ('spotify' as const) : ('youtube' as const)
-    };
-  }
-
-  private async fetchSpotifyLinkMetadata(link: string) {
-    const normalizedLink = this.normalizeSpotifyLink(link);
-    const response = await fetch(`https://open.spotify.com/oembed?url=${encodeURIComponent(normalizedLink)}`);
-    if (!response.ok) {
-      throw new Error(`Spotify oEmbed request failed with status ${response.status}`);
-    }
-
-    const data = await response.json();
-    return {
-      title: data.title || 'Spotify track',
-      artist: data.author_name || 'Spotify',
-      thumbnail: data.thumbnail_url || '',
-      value: normalizedLink,
-      kind: 'spotify' as const
-    };
-  }
-
-  private async fetchYouTubeLinkMetadata(link: string) {
-    const response = await fetch(`https://www.youtube.com/oembed?url=${encodeURIComponent(link)}&format=json`);
-    if (!response.ok) {
-      throw new Error(`YouTube oEmbed request failed with status ${response.status}`);
-    }
-
-    const data = await response.json();
-    return {
-      title: data.title || 'YouTube video',
-      artist: data.author_name || 'YouTube',
-      thumbnail: data.thumbnail_url || '',
-      value: link,
-      kind: 'youtube' as const
-    };
-  }
-
-  private normalizeSpotifyLink(link: string) {
-    if (link.startsWith('spotify:')) {
-      const parts = link.split(':');
-      if (parts.length === 3) {
-        return `https://open.spotify.com/${parts[1]}/${parts[2]}`;
-      }
-    }
-
-    return link;
-  }
-
-  private isDirectLink(value: string): boolean {
-    return /^(https?:\/\/)?(www\.)?(youtube\.com|youtu\.be|open\.spotify\.com|spotify:)/i.test(value);
-  }
-
-  private handleDirectLink(link: string, previewSong?: { title?: string; artist?: string; url?: string; thumbnail?: string; }) {
-    this.isSearching = true;
-    this.searchResults = [];
-
-    if (this.isSpotifyLink(link)) {
-      this.convertSpotifyLink(link, previewSong);
-      return;
-    }
-
-    if (this.isYouTubeLink(link)) {
-      this.downloadFromYouTube(link, previewSong);
-      return;
-    }
-
-    this.isSearching = false;
-  }
-
-  private isSpotifyLink(value: string): boolean {
-    return /^(https?:\/\/)?(www\.)?(open\.spotify\.com|spotify:)/i.test(value);
-  }
-
-  private isYouTubeLink(value: string): boolean {
-    return /^(https?:\/\/)?(www\.)?(youtube\.com|youtu\.be)/i.test(value);
-  }
-
-  private convertSpotifyLink(link: string, previewSong?: { title?: string; artist?: string; url?: string; thumbnail?: string; }) {
-    this.songSelection.setSelectedSong({
-      title: 'Loading...',
-      artist: 'Resolving link...',
-      url: link,
-      thumbnail: previewSong?.thumbnail || ''
-    });
-    this.songSelection.setDownloadStatus('downloading');
-
-    this.apiCall.spo2ytburl(link).subscribe({
-      next: (response) => {
-        const youtubeUrl = response.results?.[0]?.url;
-        if (!youtubeUrl) {
-          this.songSelection.setDownloadStatus('error');
-          this.isSearching = false;
-          return;
+  ngOnInit() {
+    this.apiCall.key = new URLSearchParams(window.location.search).get('k') ?? '';
+    this.stateSubscription = timer(0, 3000)
+      .pipe(switchMap(() => this.apiCall.getState().pipe(catchError((error) => {
+        if (error.status === 403) {
+   this.allowed = false;
         }
-
-        this.downloadFromYouTube(youtubeUrl, {
-          title: 'Loading...',
-          artist: 'Resolving link...',
-          url: link,
-          thumbnail: previewSong?.thumbnail || ''
-        });
-      },
-      error: (error) => {
-        console.error('Error converting Spotify link:', error);
-        this.songSelection.setDownloadStatus('error');
-        this.isSearching = false;
-      }
-    });
-  }
-
-  private downloadFromYouTube(youtubeUrl: string, previewSong?: { title?: string; artist?: string; url?: string; thumbnail?: string; }) {
-    this.songSelection.setSelectedSong({
-      title: previewSong?.title || 'Loading...',
-      artist: previewSong?.artist || 'Resolving link...',
-      url: previewSong?.url || youtubeUrl,
-      thumbnail: previewSong?.thumbnail || ''
-    });
-    this.songSelection.setDownloadStatus('downloading');
-
-    this.apiCall.getSong(youtubeUrl).subscribe({
-      next: (response) => {
-        console.log('Download Response:', response);
-        if (response && response.length > 0) {
-          const songData = JSON.parse(response[0]);
-          this.songSelection.setSelectedSong({
-            title: songData.title || 'Unknown Title',
-            artist: 'Imported from link',
-            url: songData.url || youtubeUrl,
-            thumbnail: songData.thumbnail || previewSong?.thumbnail || '',
-            filePath: songData.original_file,
-            isDownloaded: true
-          });
-          this.songSelection.updateSongFilePath(songData.original_file);
-          this.songSelection.setDownloadStatus('downloaded');
-        } else {
-          this.songSelection.setDownloadStatus('error');
-        }
-
-        this.isSearching = false;
-      },
-      error: (error) => {
-        console.error('Error downloading song from link:', error);
-        this.songSelection.setDownloadStatus('error');
-        this.isSearching = false;
-      }
-    });
-  }
-
-  private performSearch(query: string) {
-    this.isSearching = true;
-    this.apiCall.searchSongs(query).subscribe({
-      next: (response) => {
-        console.log('Raw response:', response);
-        console.log('Response[0]:', response[0]);
-        console.log('Type of response[0]:', typeof response[0]);
-        
-        try {
-          // Si response[0] est une string JSON, on la parse
-          let parsedData;
-          if (typeof response[0] === 'string') {
-            parsedData = JSON.parse(response[0]);
-          } else {
-            parsedData = response[0];
-          }
-          
-          console.log('Parsed data:', parsedData);
-          
-          // Vérifier si parsedData est un array ou contient un array
-          if (Array.isArray(parsedData)) {
-            this.searchResults = parsedData;
-          } else if (parsedData && Array.isArray(parsedData.results)) {
-            this.searchResults = parsedData.results;
-          } else if (parsedData && Array.isArray(parsedData.songs)) {
-            this.searchResults = parsedData.songs;
-          } else {
-            console.warn('Unexpected data format:', parsedData);
-            this.searchResults = [];
-          }
-          
-          console.log('Final search results:', this.searchResults);
-        } catch (error) {
-          console.error('Error parsing search results:', error);
-          this.searchResults = [];
-        }
-        
-        this.isSearching = false;
-      },
-      error: (error) => {
-        console.error('Error searching songs:', error);
-        this.isSearching = false;
-        this.searchResults = [];
-      }
-    });
-  }
-
-  selectSong(song: any) {
-    console.log('Selected song:', song);
-
-    if (song?.kind === 'spotify' || song?.kind === 'youtube') {
-      this.handleDirectLink(song.value || song.url || '', song);
-      return;
-    }
-    
-    // Informer le service qu'une chanson a été sélectionnée
-    this.songSelection.setSelectedSong({
-      title: song.name || song.title || 'Unknown Title',
-      artist: song.artists?.[0]?.name || song.artist || 'Unknown Artist',
-      url: song.external_urls?.spotify || song.url || '',
-      thumbnail: song.album_image || song.thumbnail || ''
-    });
-    
-    // Commencer le téléchargement
-    this.songSelection.setDownloadStatus('downloading');
-    
-    let ytbUrl = "";
-    
-    this.apiCall.spo2ytburl(song.external_urls?.spotify || song.url).subscribe({
-      next: (response) => {
-        ytbUrl = response.results[0].url;
-        console.log('YouTube URL:', ytbUrl);
-
-        this.apiCall.getSong(ytbUrl).subscribe({
-          next: (response) => {
-            console.log('Download Response:', response);
-            if (response && response.length > 0) {
-              const songData = JSON.parse(response[0]);
-              // Mettre à jour le service avec le chemin du fichier
-              this.songSelection.setSelectedSong({
-                title: songData.title || song.name || song.title || 'Unknown Title',
-                artist: song.artists?.[0]?.name || song.artist || 'Unknown Artist',
-                url: songData.url || ytbUrl,
-                thumbnail: songData.thumbnail || song.album_image || song.thumbnail || ''
-              });
-              this.songSelection.updateSongFilePath(songData.original_file);
-              this.songSelection.setDownloadStatus('downloaded');
-            }
-          },
-          error: (error) => {
-            console.error('Error downloading song:', error);
-            this.songSelection.setDownloadStatus('error');
-          }
-        });
-      },
-      error: (error) => {
-        console.error('Error converting Spotify to YouTube:', error);
-        this.songSelection.setDownloadStatus('error');
-      }
-    });
+        return EMPTY;
+      }))))
+      .subscribe((state) => this.show(state));
   }
 
   ngOnDestroy() {
-    if (this.searchTimeout) {
-      clearTimeout(this.searchTimeout);
+    this.stateSubscription?.unsubscribe();
+    clearTimeout(this.searchTimeout);
+  }
+
+  onSearch(value: string) {
+    const query = value.trim();
+    clearTimeout(this.searchTimeout);
+    const id = ++this.searchId;
+    this.searchResults = [];
+    this.searched = false;
+    this.isSearching = false;
+    this.status = '';
+    this.playlistLink = SPOTIFY_PLAYLIST.test(query) || YOUTUBE_PLAYLIST.test(query) ? query : '';
+
+    if (this.playlistLink || query.length < 2) {
+      return;
+    }
+
+    if (SONG_LINK.test(query)) {
+      this.searchResults = [{ title: 'Add this link', artist: query, value: query }];
+      return;
+    }
+
+    this.isSearching = true;
+    this.searchTimeout = setTimeout(() => this.search(query, id), 500);
+  }
+
+  selectSong(song: any) {
+    const link: string = song.value || song.url || '';
+    this.searchResults = [];
+    if (this.replacing) {
+      this.replace(song, link);
+      return;
+    }
+    this.status = 'Adding to the queue...';
+
+    const youtubeUrl$ = /youtube\.com|youtu\.be/i.test(link)
+      ? of(link)
+      : this.apiCall.spo2ytburl(link).pipe(map((response) => response.results[0].url));
+
+    youtubeUrl$.pipe(switchMap((url) => this.apiCall.addSong(url))).subscribe({
+      next: (response) => {
+ const added = JSON.parse(response[0] ?? '{}').status === 'success';
+ this.status = added ? 'Added to the queue!' : 'This song could not be added.';
+      },
+      error: () => (this.status = 'This song could not be added.')
+    });
+  }
+
+  private replace(song: any, link: string) {
+    const target = this.replacing!;
+    this.replacing = null;
+    const name = song.name ? `${song.name} - ${song.artist}` : song.title === 'Add this link' ? '' : song.title;
+    const replacement = {
+      url: /^(https?:|spotify:)/i.test(link) ? link.replace(/^spotify:track:/i, 'https://open.spotify.com/track/').replace(/^http:/i, 'https:') : `https://${link}`,
+      title: name ?? '',
+      thumbnail: song.album_image || song.thumbnail || ''
+    };
+    const request = target.id
+      ? this.apiCall.replaceSong(target.id, replacement)
+      : this.apiCall.replaceDefault(target.source!, replacement);
+    this.status = 'Replacing...';
+    request.subscribe({
+      next: (state) => {
+        this.show(state);
+        this.status = 'Song replaced!';
+      },
+      error: () => (this.status = 'This song could not be replaced.')
+    });
+  }
+
+  dropUpcoming(event: CdkDragDrop<DefaultSong[]>) {
+    this.dragging = false;
+    this.moveUpcoming(event.previousIndex, event.currentIndex);
+  }
+
+  moveUpcoming(from: number, to: number) {
+    const song = this.upcoming[from];
+    if (!song || from === to || to < 0 || to >= this.upcoming.length) {
+      return;
+    }
+    moveItemInArray(this.upcoming, from, to);
+    this.apiCall.moveDefault(song.source, to).subscribe({
+      next: (state) => this.show(state),
+      error: () => (this.status = 'The playlist could not be changed.')
+    });
+  }
+
+  replaceQueue() {
+    const url = this.playlistLink;
+    this.playlistLink = '';
+    this.status = 'Loading the playlist...';
+    this.apiCall.loadPlaylist(url).subscribe({
+      next: (state) => {
+        this.show(state);
+ this.status = `Queue replaced with ${state.queue.length} songs.`;
+      },
+      error: () => (this.status = 'This playlist could not be read.')
+    });
+  }
+
+  remove(song: QueuedSong) {
+    this.apiCall.removeSong(song.id).subscribe((state) => this.show(state));
+  }
+
+  drop(event: CdkDragDrop<QueuedSong[]>) {
+    this.dragging = false;
+    const song = this.queue[event.previousIndex];
+    if (!song || event.previousIndex === event.currentIndex) {
+      return;
+    }
+    moveItemInArray(this.queue, event.previousIndex, event.currentIndex);
+    this.apiCall.reorder(song.id, event.currentIndex).subscribe((state) => this.show(state));
+  }
+
+  playNow(song: QueuedSong) {
+    this.apiCall.playNow(song.id).subscribe((state) => this.show(state));
+  }
+
+  togglePlay() {
+    const command = this.isPlaying ? 'pause' : 'play';
+    this.isPlaying = !this.isPlaying;
+    this.control(command);
+  }
+
+  control(command: 'play' | 'pause' | 'skip' | 'previous') {
+    this.apiCall.control(command, this.current?.id ?? '').subscribe((state) => this.show(state));
+  }
+
+  private search(query: string, id: number) {
+    this.apiCall.searchSongs(query).subscribe({
+      next: (response) => {
+        if (id !== this.searchId) {
+   return;
+        }
+        try {
+          const found = JSON.parse(response[0]);
+          this.searchResults = Array.isArray(found) ? found : [];
+ } catch {
+   this.searchResults = [];
+ }
+        this.searched = true;
+ this.isSearching = false;
+      },
+      error: () => {
+        if (id === this.searchId) {
+   this.searched = true;
+          this.isSearching = false;
+        }
+      }
+    });
+  }
+
+  private show(state: PartyState) {
+    this.current = state.current;
+    this.isPlaying = state.player?.playing ?? true;
+    this.defaultPlaying = state.default;
+    if (!this.dragging) {
+      this.queue = state.queue;
+    }
+    this.history = state.history;
+    if (!this.dragging) {
+      this.upcoming = state.upcoming ?? [];
     }
   }
 }

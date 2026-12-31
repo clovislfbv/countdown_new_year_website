@@ -1,4 +1,4 @@
-import { Component, OnDestroy, OnInit } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnDestroy, OnInit } from '@angular/core';
 import { AudioService } from '../audio-service';
 import { Subscription } from 'rxjs';
 
@@ -6,7 +6,8 @@ import { Subscription } from 'rxjs';
   selector: 'app-playbutton',
   imports: [],
   templateUrl: './playbutton.html',
-  styleUrl: './playbutton.css'
+  styleUrl: './playbutton.css',
+  changeDetection: ChangeDetectionStrategy.Eager
 })
 export class Playbutton implements OnInit, OnDestroy {
   isPlaying: boolean = false;

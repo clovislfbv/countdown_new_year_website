@@ -1,3 +1,4 @@
+import os
 import spotipy
 from spotapi import Song
 from spotipy.oauth2 import SpotifyClientCredentials
@@ -7,7 +8,7 @@ import json
 query = sys.argv[1]
 
 '''
-client_credentials_manager = SpotifyClientCredentials(client_id="SUPPRIME",client_secret="SUPPRIME")
+client_credentials_manager = SpotifyClientCredentials(client_id=os.environ["SPOTIFY_CLIENT_ID"],client_secret=os.environ["SPOTIFY_CLIENT_SECRET"])
 sp = spotipy.Spotify(client_credentials_manager=client_credentials_manager)
 
 results = sp.search(q=query, limit=7)

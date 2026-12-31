@@ -1,48 +1,29 @@
-<div class="components">
-    <div class="player-shell">
-        <div class="track-info" *ngIf="selectedSong; else emptyState">
-            <div class="track-artwork" *ngIf="selectedSong.thumbnail">
-                <img [src]="selectedSong.thumbnail" [alt]="selectedSong.title" />
-            </div>
-
-            <div class="track-meta">
-                <div class="track-label">Now playing</div>
-                <div class="track-title">{{ selectedSong.title }}</div>
-                <div class="track-artist">{{ selectedSong.artist }}</div>
-            </div>
-        </div>
-
-        <ng-template #emptyState>
-            <div class="track-info empty">
-                <div class="track-meta">
-                    <div class="track-label">Now playing</div>
-                    <div class="track-title">No song selected</div>
-                    <div class="track-artist">Pick a track from the sessions page</div>
-                </div>
-            </div>
-        </ng-template>
-
-        <div class="transport-row">
-            <button type="button" class="transport-button" (click)="previousTrack()" aria-label="Previous track">
-                <span class="transport-icon transport-icon-prev"></span>
-            </button>
-
-            <app-playbutton></app-playbutton>
-
-            <button type="button" class="transport-button" (click)="skipCurrent()" aria-label="Skip track">
-                <span class="transport-icon transport-icon-next"></span>
-            </button>
-        </div>
-
-        <div class="progress-area">
-            <div class="progress-track" (click)="seekFromClick($event)">
-                <div class="progress-fill" [style.width.%]="progressPercent"></div>
-            </div>
-
-            <div class="progress-times">
-                <span>{{ formatTime(currentTime) }}</span>
-                <span>{{ formatTime(duration) }}</span>
-            </div>
-        </div>
+<div class="player">
+  <div class="track">
+    @if (selectedSong?.thumbnail) {
+      <img [src]="selectedSong?.thumbnail" alt="" />
+    }
+    <div class="meta">
+      <span>{{ selectedSong?.artist || 'Now playing' }}</span>
+      <strong>{{ selectedSong?.title || 'Loading the music...' }}</strong>
     </div>
+  </div>
+
+  <div class="transport">
+    <button type="button" (click)="previousTrack()" aria-label="Previous song">
+      <svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM19 5v14L9 12z" /></svg>
+    </button>
+    <app-playbutton></app-playbutton>
+    <button type="button" (click)="skipCurrent()" aria-label="Skip song">
+      <svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM5 5l10 7-10 7z" /></svg>
+    </button>
+  </div>
+
+  <div class="progress">
+    <span>{{ formatTime(currentTime) }}</span>
+    <div class="bar" (click)="seekFromClick($event)">
+      <div [style.width.%]="progressPercent"></div>
+    </div>
+    <span>{{ formatTime(duration) }}</span>
+  </div>
 </div>

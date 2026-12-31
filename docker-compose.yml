@@ -9,6 +9,11 @@ services:
       - "${ws_port}:${ws_port2}"
     environment:
       - ws_port=${ws_port}
+      - HOST_KEY=${HOST_KEY}
+      - SPOTIFY_CLIENT_ID=${SPOTIFY_CLIENT_ID}
+      - SPOTIFY_CLIENT_SECRET=${SPOTIFY_CLIENT_SECRET}
+      - PUBLIC_URL=${PUBLIC_URL}
+      - DEFAULT_PLAYLIST=${DEFAULT_PLAYLIST:-}
     volumes:
       - ./src/app/backend:/var/www/html
       - ./000-default.conf:/etc/apache2/conf.d/000-default.conf

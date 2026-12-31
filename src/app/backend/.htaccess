@@ -1,0 +1,6 @@
+Options -Indexes
+
+# Only helper.php and the audio files are meant to be fetched.
+<FilesMatch "(^\.|\.(py|pyc|log)$|^(queue|conn)\.php$)">
+    Require all denied
+</FilesMatch>
